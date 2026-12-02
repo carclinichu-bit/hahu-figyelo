@@ -1,0 +1,39 @@
+name: Használtautó figyelő
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"      # 5 percenként (a GitHub néha késik pár percet)
+  workflow_dispatch:           # kézi indítás az Actions fülön
+    inputs:
+      proba:
+        description: "Csak próba-értesítés küldése"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write              # hogy el tudja menteni a látott hirdetéseket
+
+concurrency:
+  group: figyelo
+  cancel-in-progress: false
+
+jobs:
+  ellenorzes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keresések ellenőrzése
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          KERESESEK: ${{ secrets.KERESESEK }}
+          CSAK_PROBA: ${{ inputs.proba }}
+        run: python3 hahu_figyelo.py --once
+
+      - name: Látott hirdetések mentése
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A hahu_latott.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Látott hirdetések frissítése" && git pull --rebase && git push)
